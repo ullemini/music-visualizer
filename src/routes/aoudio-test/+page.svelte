@@ -4,16 +4,11 @@
     import { FileUpload } from '@skeletonlabs/skeleton-svelte';
     import { Switch } from '@skeletonlabs/skeleton-svelte';
     import { browser } from '$app/environment';    
-
+    import {AudioController} from '$lib/audio'
     // aoudio settup and default settings for aoudio visulizer
-    let audioContext:AudioContext
-    let canvasDOM:HTMLCanvasElement;
+    let audioContr:AudioController, audioElement:HTMLAudioElement;
+    let canvasDOM:HTMLCanvasElement, canvasContext:CanvasRenderingContext2D ;
     let drawloop:number
-    let audioElement:HTMLAudioElement;
-    let analyser:AnalyserNode 
-    let bufferLength:number
-    let canvasContext:CanvasRenderingContext2D ;
-    let frequencydata:Uint8Array<ArrayBuffer> 
     //settings setttup
     const VisulizerStyle = {
         bar:"bar",
@@ -25,7 +20,7 @@
     ]
     //default settingas
     let currentsong = $state("aoudio/I-LIKE-LOUD-THINGS.mp3")
-    let currentVisulizerStyle:string = $state("bar")
+    let currentVisulizerStyle:string = $state(VisulizerStyle.bar)
     let currentfftSize:string = $state("2048")
     let waveColur = $state("rgb(250 250 250)") 
     let showAllffsise = $state(false)
@@ -33,53 +28,48 @@
     let showSettings = $state(true)
     // setup or un-setup
     let brake_loop = false
-    onMount(()=>{ 
-        
-        audioContext = new AudioContext();
-        analyser = audioContext.createAnalyser();
-        analyser.fftSize = 2048;
-        analyser.smoothingTimeConstant = 0.65;
-        bufferLength  = analyser.frequencyBinCount;
-        frequencydata = new Uint8Array(bufferLength);
-        
-        canvasContext = canvasDOM.getContext("2d")
-        
-        //connect aoudio
-        let aoudioSorce = audioContext.createMediaElementSource(audioElement);
-        aoudioSorce.connect(analyser)
-        analyser.connect(audioContext.destination);
-        audioElement.src = currentsong
-        // draw looop
-        function draw(){
-            if(brake_loop){
-                return
-            }
-            drawloop = requestAnimationFrame(()=>draw());
+    if (browser){
+        onMount(()=>{ 
+            // creates aoudio graph 
+            audioContr = new AudioController(audioElement, 2048);
+            audioElement.src = currentsong
+            // get canvas context
+            canvasContext = canvasDOM.getContext("2d")!
+
             
-            let canvas_width = 1800
-            let canvas_height = 150
+            // draw looop
+            function draw(){
+                if(brake_loop){
+                    return
+                }
+                drawloop = requestAnimationFrame(()=>draw());
+                
+                let canvas_width = 1800
+                let canvas_height = 150
 
-            canvasContext.clearRect(0, 0, canvas_width, canvas_height);
-            switch (currentVisulizerStyle){
-                case VisulizerStyle.off: break; 
-                case VisulizerStyle.wave:
-                    visulizerStyleWave(canvas_width,canvas_height);
-                    break;
-                case VisulizerStyle.bar: 
-                    visulizerStyleBar(canvas_width,canvas_height); 
-                    break;   
+                canvasContext.clearRect(0, 0, canvas_width, canvas_height);
+                switch (currentVisulizerStyle){
+                    case VisulizerStyle.off: break; 
+                    case VisulizerStyle.wave:
+                        visulizerStyleWave(canvas_width,canvas_height);
+                        break;
+                    case VisulizerStyle.bar: 
+                        visulizerStyleBar(canvas_width,canvas_height); 
+                        break;   
+                }
             }
-        }
-        
-       draw();
+            
+        draw();
 
-       window.addEventListener("keypress",handelkyebinds)
-    })
-    onDestroy(()=>{
-        brake_loop = true
-        if (browser)
-         window.removeEventListener("keypress",handelkyebinds)
-    })
+        window.addEventListener("keypress",handelkyebinds)
+        })
+        onDestroy(()=>{
+            brake_loop = true
+            cancelAnimationFrame(drawloop)
+            audioContr.destroy();
+            window.removeEventListener("keypress",handelkyebinds)
+        })
+    }
     // event listeners
     function handelkyebinds(event:KeyboardEvent){
         switch (event.key){
@@ -100,29 +90,30 @@
     }
     //visulisation styles >>> https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Visualizations_with_Web_Audio_API
     function visulizerStyleBar(width:number,height:number){
-            analyser.getByteFrequencyData(frequencydata);
-            const barWidth = (width / bufferLength) * 2.5;
-            let barHeight;
-            let x = 0;
-            canvasContext.fillStyle = `rgb(255 255 255)`; 
-            for (let i = 0; i < bufferLength; i++) {
-                barHeight = 1 + (frequencydata[i] / 2);
-                canvasContext.fillStyle = color_formulas(barHeight,i,x); 
-                canvasContext.fillRect(x, height - barHeight / 2, barWidth, barHeight);
+        audioContr.analyser.getByteFrequencyData(audioContr.frequencydata);
+        const barWidth = (width / audioContr.bufferLength) * 2.5;
+        let barHeight;
+        let x = 0;
+        canvasContext.fillStyle = `rgb(255 255 255)`; 
+        for (let i = 0; i < audioContr.bufferLength; i++) {
+            barHeight = 1 + (audioContr.frequencydata[i] / 2);
+            canvasContext.fillStyle = color_formulas(barHeight,i,x); 
+            canvasContext.fillRect(x, height - barHeight / 2, barWidth, barHeight);
 
-                x += barWidth + 1;
-            }
+            x += barWidth + 1;
+        }
     }
     function visulizerStyleWave(width:number,height:number){
-        analyser.getByteTimeDomainData(frequencydata);
+        audioContr.updateTimeDomainData();
         canvasContext.lineWidth = 2;
         canvasContext.strokeStyle =  waveColur;
         canvasContext.beginPath();
-        const sliceWidth = width / bufferLength;
+        const sliceWidth = width / audioContr.bufferLength;
         let x = 0;
-        for (let i = 0; i < bufferLength; i++) {
-            const v = frequencydata[i] / 128.0;
+        for (let i = 0; i < audioContr.bufferLength; i++) {
+            const v = audioContr.frequencydata[i] / 128.0;
             const y = v * (height / 2);
+            
             if (i === 0) {
                 canvasContext.moveTo(x, y);
                 
@@ -136,24 +127,12 @@
         canvasContext.stroke();
     }
     //settings cange
-    function changeffsise(zise:string) { 
-        analyser.fftSize = parseInt(zise,10)
-        bufferLength = analyser.frequencyBinCount 
-        frequencydata = new Uint8Array(bufferLength);
+    function changeFFSize(zise:string) { 
         currentfftSize = zise
+        audioContr.changeFFSize(parseInt(zise))
     }   
     //file upload haneler  >>>> https://stackoverflow.com/questions/33446206/how-to-load-a-file-into-a-html5-audio-tag
-    function HadelFileUpload(files:ArrayLike<Blob>){
-        if(document){
-        var blob = window.URL || window.webkitURL;
-        if (!blob) {
-            console.log('Your browser does not support Blob URLs :('); 
-        }
-        console.log(files)
-        currentsong = blob.createObjectURL(files[0])
-        audioElement.src = currentsong
-    }
-    }
+    
 
 </script>
 
@@ -165,7 +144,9 @@
 
     {#if showSettings}
     <div id="style-settigs">
-    <Segment value={currentVisulizerStyle} onValueChange={(e) => (currentVisulizerStyle = e.value)}>
+    <Segment value={currentVisulizerStyle} onValueChange={(e) => {  
+        if (e.value) currentVisulizerStyle = e.value;
+        }}>
         {#each Object.entries(VisulizerStyle) as [key,value]}
             <Segment.Item value={value}>{value}</Segment.Item>
         {/each}
@@ -179,8 +160,8 @@
     {/if}
     <div class="ff-settings">
         <div class=flex-column>   
-        <Segment orientation="vertical" value={currentfftSize} onValueChange={(e) => (changeffsise(e.value))}>
-            <button onclick={()=>{console.log(showAllffsise=!showAllffsise);showAllffsise!=showAllffsise}}>Cange ff-sise</button>
+        <Segment orientation="vertical" value={currentfftSize} onValueChange={(e) => {if (e.value) changeFFSize(e.value)}}>
+            <button onclick={()=>{showAllffsise=!showAllffsise}}>Cange ff-sise</button>
             {#each fftSize as sise}
                 {#if showAllffsise || sise == currentfftSize}
                 <Segment.Item value={sise}>
@@ -203,11 +184,11 @@
 {#if showfileupload && showSettings}
 <div id="file-upoad-div">
     <FileUpload 
-    maxFiles={1}  
+    maxFiles={2}  
     allowDrop 
     name="audio upload" 
     accept="audio/*" 
-    onFileAccept={(details)=>{HadelFileUpload(details.files)}} 
+    onFileAccept={(details)=>{ audioContr.changeSong(details.files[0])}} 
     onFileReject={console.error} 
     classes="w-full" 
     ></FileUpload>
