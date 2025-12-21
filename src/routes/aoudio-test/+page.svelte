@@ -5,8 +5,7 @@
     import { Switch } from '@skeletonlabs/skeleton-svelte';
     import { browser } from '$app/environment';    
 
-    // aoudio settup and default settings for aoudip
-    let AudioContext
+    // aoudio settup and default settings for aoudio visulizer
     let audioContext:AudioContext
     let canvasDOM:HTMLCanvasElement;
     let drawloop:number
@@ -35,7 +34,7 @@
     // setup or un-setup
     let brake_loop = false
     onMount(()=>{ 
-        AudioContext = window.AudioContext || window.webkitAudioContext;
+        
         audioContext = new AudioContext();
         analyser = audioContext.createAnalyser();
         analyser.fftSize = 2048;
