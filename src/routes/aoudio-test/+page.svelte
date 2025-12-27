@@ -23,9 +23,9 @@
     let currentVisulizerStyle:string = $state(VisulizerStyle.bar)
     let currentfftSize:string = $state("2048")
     let waveColur = $state("rgb(250 250 250)") 
-    let showAllffsise = $state(false)
-    let showfileupload = $state(true)
-    let showSettings = $state(true)
+    let showAllffsise = $state(false), 
+    showfileupload = $state(true), 
+    showSettings = $state(true)
     // setup or un-setup
     let brake_loop = false
     if (browser){
